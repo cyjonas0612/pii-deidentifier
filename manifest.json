@@ -1,0 +1,17 @@
+{
+  "name": "個資去識別化工具",
+  "short_name": "個資遮罩",
+  "description": "100% 瀏覽器本地運算的個資去識別化工具，支援 PDF、Word (.docx) 與 AI 回覆自動還原。",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

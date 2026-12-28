@@ -1,0 +1,1723 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="description" content="100% 瀏覽器本地運算的個資去識別化工具，支援 PDF、Word (.docx) 與 AI 回覆自動還原。" />
+  <title>個資去識別化工具｜本機安全遮罩與還原</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <script src="./vendor/mammoth.browser.min.js" defer></script>
+  <script src="./vendor/xlsx.full.min.js" defer></script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --fg: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-fg: #ffffff;
+      --success: #059669;
+      --warning: #d97706;
+      --error: #dc2626;
+      --cat-id-bg: rgba(239, 68, 68, 0.14);
+      --cat-id-fg: #dc2626;
+      --cat-contact-bg: rgba(59, 130, 246, 0.14);
+      --cat-contact-fg: #2563eb;
+      --cat-finance-bg: rgba(245, 158, 11, 0.16);
+      --cat-finance-fg: #b45309;
+      --cat-location-bg: rgba(16, 185, 129, 0.14);
+      --cat-location-fg: #059669;
+      --cat-meta-bg: rgba(139, 92, 246, 0.14);
+      --cat-meta-fg: #7c3aed;
+      --cat-custom-bg: rgba(236, 72, 153, 0.15);
+      --cat-custom-fg: #be185d;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --card: #131c31;
+        --border: #243047;
+        --fg: #f1f5f9;
+        --muted: #94a3b8;
+        --primary: #3b82f6;
+        --primary-fg: #ffffff;
+        --success: #34d399;
+        --warning: #fbbf24;
+        --error: #f87171;
+        --cat-id-bg: rgba(239, 68, 68, 0.22);
+        --cat-id-fg: #fca5a5;
+        --cat-contact-bg: rgba(59, 130, 246, 0.22);
+        --cat-contact-fg: #93c5fd;
+        --cat-finance-bg: rgba(245, 158, 11, 0.22);
+        --cat-finance-fg: #fcd34d;
+        --cat-location-bg: rgba(16, 185, 129, 0.2);
+        --cat-location-fg: #6ee7b7;
+        --cat-meta-bg: rgba(139, 92, 246, 0.22);
+        --cat-meta-fg: #c4b5fd;
+        --cat-custom-bg: rgba(236, 72, 153, 0.22);
+        --cat-custom-fg: #f9a8d4;
+      }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: system-ui, -apple-system, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 14px 12px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    @media (min-width: 640px) {
+      .container { padding: 20px 24px 40px; gap: 16px; }
+    }
+
+    header {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    @media (min-width: 640px) {
+      header { flex-direction: row; align-items: center; justify-content: space-between; }
+    }
+    .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .logo {
+      width: 34px; height: 34px;
+      border-radius: 9px;
+      background: var(--primary);
+      color: var(--primary-fg);
+      display: inline-flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 15px; flex-shrink: 0;
+    }
+    h1 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+    h2 { margin: 0; font-size: 14px; font-weight: 600; }
+    .subtitle { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+
+    .badge-safe {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 8px; border-radius: 999px;
+      font-size: 12px; font-weight: 500;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--success);
+    }
+    .dot-safe { width: 6px; height: 6px; border-radius: 50%; background: var(--success); }
+
+    .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge-muted {
+      font-size: 12px;
+      padding: 4px 9px;
+      border-radius: 7px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 4px;
+      overflow-x: auto;
+      white-space: nowrap;
+      border-bottom: 1px solid var(--border);
+      scrollbar-width: none;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--muted);
+      padding: 9px 14px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .tab-btn:hover { color: var(--fg); }
+    .tab-btn.active { color: var(--fg); border-bottom-color: var(--primary); font-weight: 600; }
+
+    /* Cards & Controls */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      min-width: 0;
+    }
+    @media (min-width: 640px) { .card { padding: 16px; } }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .row-between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+
+    .summary-bar {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .pill {
+      font-size: 12px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--fg);
+      font-variant-numeric: tabular-nums;
+    }
+
+    button, .btn-label {
+      font-family: inherit;
+      font-size: 12px;
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--fg);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: border-color 0.15s, color 0.15s, opacity 0.15s;
+      user-select: none;
+    }
+    button:hover, .btn-label:hover { border-color: var(--primary); }
+    button.btn-primary {
+      background: var(--primary);
+      color: var(--primary-fg);
+      border-color: var(--primary);
+      font-weight: 600;
+    }
+    button.btn-primary:hover { opacity: 0.9; }
+    button.btn-danger:hover { border-color: var(--error); color: var(--error); }
+    button.btn-warn:hover { border-color: var(--warning); color: var(--warning); }
+
+    select, input[type="text"] {
+      font-family: inherit;
+      font-size: 12px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--fg);
+      max-width: 100%;
+    }
+    textarea {
+      width: 100%;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--fg);
+      padding: 10px 12px;
+      font-size: 13.5px;
+      line-height: 1.6;
+      resize: vertical;
+      font-family: inherit;
+    }
+    textarea.mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
+    }
+    textarea:focus, input:focus, select:focus {
+      outline: 2px solid var(--primary);
+      outline-offset: -1px;
+    }
+
+    /* Mobile Pane Switcher */
+    .mobile-switcher {
+      display: flex;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+    }
+    .mobile-switcher button {
+      flex: 1;
+      justify-content: center;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 500;
+      padding: 7px 6px;
+    }
+    .mobile-switcher button.active {
+      background: var(--primary);
+      color: var(--primary-fg);
+    }
+    @media (min-width: 960px) { .mobile-switcher { display: none; } }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+    @media (min-width: 960px) {
+      .grid-2 { grid-template-columns: 1fr 1fr; }
+    }
+    .col-stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+    .pane { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .hidden { display: none !important; }
+
+    @media (min-width: 960px) {
+      .desktop-show { display: flex !important; }
+    }
+
+    /* File Drop Banner / Status */
+    .file-status {
+      font-size: 12px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--fg);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .file-status.error { border-color: var(--error); color: var(--error); }
+    .file-status.success { border-color: var(--success); color: var(--success); }
+
+    /* Highlight Marks */
+    .preview-box {
+      width: 100%;
+      min-height: 150px;
+      max-height: 320px;
+      overflow-y: auto;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      padding: 10px 12px;
+      font-size: 13.5px;
+      line-height: 1.65;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .pii-mark {
+      border-radius: 4px;
+      padding: 1px 4px;
+      cursor: pointer;
+      font-weight: 500;
+      border-bottom: 2px solid currentColor;
+      transition: opacity 0.15s;
+    }
+    .pii-mark:hover { opacity: 0.8; }
+    .pii-mark.skipped {
+      opacity: 0.42;
+      text-decoration: line-through;
+      border-bottom-style: dashed;
+      background: transparent !important;
+    }
+    .pii-cat-id { background: var(--cat-id-bg); color: var(--cat-id-fg); }
+    .pii-cat-contact { background: var(--cat-contact-bg); color: var(--cat-contact-fg); }
+    .pii-cat-finance { background: var(--cat-finance-bg); color: var(--cat-finance-fg); }
+    .pii-cat-location { background: var(--cat-location-bg); color: var(--cat-location-fg); }
+    .pii-cat-meta { background: var(--cat-meta-bg); color: var(--cat-meta-fg); }
+    .pii-cat-custom { background: var(--cat-custom-bg); color: var(--cat-custom-fg); }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
+    th, td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 500; }
+    tr:last-child td { border-bottom: none; }
+    .token-cell { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--primary); white-space: nowrap; }
+
+    /* Rules List */
+    .rules-list { display: flex; flex-direction: column; gap: 6px; max-height: 400px; overflow-y: auto; padding-right: 4px; }
+    .rule-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      cursor: pointer;
+    }
+    .rule-item:hover { border-color: var(--primary); }
+    .rule-item input[type="checkbox"] { margin-top: 2px; accent-color: var(--primary); cursor: pointer; }
+    .rule-desc { font-size: 12px; color: var(--muted); margin: 2px 0 0; }
+
+    /* Custom Terms */
+    .terms-box {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      min-height: 84px;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      align-content: flex-start;
+    }
+    .term-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      font-size: 12px;
+    }
+    .term-chip button {
+      border: none; background: transparent; padding: 0 2px; color: var(--muted); font-size: 14px; line-height: 1;
+    }
+    .term-chip button:hover { color: var(--error); }
+
+    details summary { cursor: pointer; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 8px; list-style: none; }
+    details summary::-webkit-details-marker { display: none; }
+
+    .hint { font-size: 12px; color: var(--muted); margin: 0; }
+    .space-y > * + * { margin-top: 12px; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+
+    /* Drop Overlay */
+    .drag-over {
+      border-color: var(--primary) !important;
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
+    }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 9px 16px;
+      border-radius: 8px;
+      background: var(--fg);
+      color: var(--bg);
+      font-size: 12.5px;
+      font-weight: 500;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 100;
+      max-width: 90vw;
+      text-align: center;
+    }
+    #toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <div class="brand">
+          <span class="logo">遮</span>
+          <h1>個資去識別化工具</h1>
+          <span class="badge-safe"><span class="dot-safe"></span>100% 本機運算</span>
+        </div>
+        <p class="subtitle">
+          支援 PDF、Word（.docx）、Excel（.xlsx / .xls）、圖片與純文字檔；所有解析、遮罩與打碼皆在瀏覽器內完成，絕不會上傳至伺服器。
+        </p>
+      </div>
+      <div class="header-actions">
+        <span id="mappingCountBadge" class="badge-muted">對照表：0 筆</span>
+        <button id="btnClearAll" type="button" class="btn-danger">清空全部</button>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button type="button" data-tab="redact" class="tab-btn active" role="tab" aria-selected="true">1. 文字/文件去識別化</button>
+      <button type="button" data-tab="image" class="tab-btn" role="tab" aria-selected="false">2. 圖片打碼</button>
+      <button type="button" data-tab="restore" class="tab-btn" role="tab" aria-selected="false">3. 還原 AI 回覆</button>
+      <button type="button" data-tab="rules" class="tab-btn" role="tab" aria-selected="false">4. 偵測規則與自訂詞庫</button>
+    </nav>
+
+    <!-- TAB 1: REDACT -->
+    <section id="panel-redact" class="space-y">
+      <div class="card">
+        <div class="toolbar">
+          <div class="row">
+            <label for="maskMode" class="hint" style="font-weight:500;">遮罩模式：</label>
+            <select id="maskMode">
+              <option value="token">代號佔位（可還原，如 [手機_1]）</option>
+              <option value="label">類型遮罩（如 [已遮罩: 手機]）</option>
+              <option value="partial">星號局部隱藏（如 0912-***-678）</option>
+            </select>
+          </div>
+          <div class="row">
+            <button id="btnLoadSample" type="button">載入範例</button>
+            <label class="btn-label" title="支援 PDF、Word (.docx)、Excel (.xlsx/.xls) 及純文字檔（純本機解析，不上傳）">
+              <span>上傳 PDF / Word / Excel / 文字檔</span>
+              <input id="fileInput" type="file" accept=".pdf,.docx,.xlsx,.xls,.csv,.txt,.md,.json,.log,.eml,.xml,.html" hidden />
+            </label>
+            <button id="btnAddSelection" type="button" title="在原始資料框內反白文字後點擊，直接加入遮罩">＋遮罩選取文字</button>
+          </div>
+        </div>
+        <div id="fileStatus" class="file-status hidden" style="margin-top:10px;">
+          <span id="fileStatusText"></span>
+          <button id="btnDismissFileStatus" type="button" style="padding:2px 7px;">關閉</button>
+        </div>
+        <div class="summary-bar">
+          <span class="hint">偵測結果：</span>
+          <div id="summaryPills" class="row" style="gap:6px;">
+            <span class="hint">尚未輸入資料</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mobile Pane Switcher -->
+      <div class="mobile-switcher">
+        <button type="button" data-mobile-pane="input" class="active">原始輸入</button>
+        <button type="button" data-mobile-pane="output">去識別化結果</button>
+        <button type="button" data-mobile-pane="preview">高亮微調</button>
+      </div>
+
+      <div class="grid-2">
+        <!-- Input Pane -->
+        <div id="pane-input" class="card pane desktop-show">
+          <div class="row-between">
+            <h2>原始資料（可拖曳檔案至此）</h2>
+            <span id="inputCharCount" class="hint" style="font-variant-numeric:tabular-nums;">0 字</span>
+          </div>
+          <textarea id="rawInput" rows="13" style="min-height:280px;"
+            placeholder="貼上準備上傳給 AI 的文字，或直接拖曳/上傳 PDF、Word (.docx)、Excel (.xlsx / .xls)、.csv、.txt 等檔案..."></textarea>
+          <p class="hint">
+            💡 中文姓名或專案代號不易只靠格式判斷，可反白後按「＋遮罩選取文字」，或到「偵測規則與自訂詞庫」新增。
+            <br />📊 上傳 Excel 後除了文字預覽，還可直接點擊「下載 .xlsx」保留所有工作表結構逐格遮罩匯出。
+            <br />📄 若上傳的是掃描影像型 PDF，因不含文字層無法直接擷取，建議先轉文字後再貼上。
+          </p>
+        </div>
+
+        <!-- Output & Highlight Column -->
+        <div class="col-stack">
+          <div id="pane-output" class="card pane hidden desktop-show">
+            <div class="row-between">
+              <div class="row">
+                <h2>去識別化結果</h2>
+                <span id="redactedCountBadge" class="pill">已遮罩 0 處</span>
+              </div>
+              <div class="row" style="gap:6px;">
+                <button id="btnCopyOutput" type="button" class="btn-primary">複製給 AI</button>
+                <button id="btnDownloadXlsx" type="button" class="hidden" title="保留原本工作表結構並逐格遮罩後匯出 Excel">下載 .xlsx</button>
+                <button id="btnDownloadOutput" type="button">下載 .txt</button>
+              </div>
+            </div>
+            <textarea id="redactedOutput" rows="8" readonly class="mono" style="min-height:175px;"
+              placeholder="去識別化後的內容會即時顯示於此，複製後即可安心貼給 AI..."></textarea>
+          </div>
+
+          <div id="pane-preview" class="card pane hidden desktop-show">
+            <div class="row-between">
+              <h2>高亮檢查與手動微調</h2>
+              <span class="hint">點擊標記切換「遮罩 / 保留原樣」</span>
+            </div>
+            <div id="highlightPreview" class="preview-box">
+              <span class="hint">輸入或上傳檔案後，這裡會以顏色標示每一處偵測到的個資，方便你在傳給 AI 前做最後確認。</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Reversible Mapping Details -->
+      <details class="card">
+        <summary>
+          <span>檢視本次對照表（僅存於本機記憶體）</span>
+          <span class="hint" style="font-weight:400;">展開查看 / 匯出 / 重置</span>
+        </summary>
+        <div class="space-y" style="margin-top:12px;">
+          <div class="row">
+            <button id="btnExportMap" type="button">匯出對照表 JSON</button>
+            <label class="btn-label">
+              匯入對照表 JSON
+              <input id="importMapInput" type="file" accept=".json" hidden />
+            </label>
+            <button id="btnResetMap" type="button" class="btn-warn">重置代號編號</button>
+            <span class="hint">⚠️ 匯出的 JSON 含原始個資，請妥善保管並於用畢後刪除。</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>代號</th><th>類型</th><th>原始內容</th></tr>
+              </thead>
+              <tbody id="mappingTableBody">
+                <tr><td colspan="3" class="hint" style="padding:10px 0;">尚無對照紀錄</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- TAB 2: RESTORE -->
+    <section id="panel-restore" class="space-y hidden">
+      <div class="card hint" style="line-height:1.65;">
+        將 AI 回覆中帶有代號（例如 <code>[姓名_1]</code>、<code>[手機_1]</code>）的內容貼到下方，工具會在本機依據對照表自動還原為真實資料。<br />
+        <strong style="color:var(--fg);">注意：</strong>需使用「代號佔位（可還原）」模式產生的文字；若曾重新整理頁面，請先到「去識別化」頁籤匯入先前的對照表 JSON。
+      </div>
+      <div class="grid-2">
+        <div class="card pane">
+          <div class="row-between">
+            <h2>AI 回覆內容（含代號）</h2>
+            <button id="btnClearRestore" type="button" style="padding:3px 8px;">清除</button>
+          </div>
+          <textarea id="aiResponseInput" rows="12" style="min-height:260px;"
+            placeholder="在此貼上 AI 的回覆，例如：&#10;親愛的 [姓名_1] 您好，我們已確認您的聯絡電話 [手機_1] 與信箱 [Email_1]..."></textarea>
+        </div>
+        <div class="card pane">
+          <div class="row-between">
+            <div class="row">
+              <h2>還原後的內容</h2>
+              <span id="restoredCountBadge" class="pill">還原 0 處</span>
+            </div>
+            <div class="row" style="gap:6px;">
+              <button id="btnToggleRestoreView" type="button">顯示高亮</button>
+              <button id="btnCopyRestored" type="button" class="btn-primary">複製還原結果</button>
+            </div>
+          </div>
+          <textarea id="restoredOutput" rows="12" readonly style="min-height:260px;"
+            placeholder="還原後的完整文字會顯示於此..."></textarea>
+          <div id="restoredHighlight" class="preview-box hidden" style="min-height:260px; max-height:420px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: RULES & CUSTOM -->
+    <section id="panel-rules" class="space-y hidden">
+      <div class="grid-2">
+        <div class="card space-y">
+          <div>
+            <h2>自訂敏感詞庫（姓名 / 公司 / 專案代號）</h2>
+            <p class="rule-desc">優先度最高，可填寫真實姓名、客戶公司、內部代號等非固定格式的敏感資訊。</p>
+          </div>
+          <div class="row" style="flex-wrap:nowrap;">
+            <select id="customCategory" style="flex-shrink:0;">
+              <option value="姓名">姓名</option>
+              <option value="公司">公司</option>
+              <option value="專案">專案</option>
+              <option value="帳號">帳號</option>
+              <option value="自訂">自訂</option>
+            </select>
+            <input id="customTermInput" type="text" placeholder="輸入詞彙（可逗號或換行分隔）" style="flex:1; min-width:0;" />
+            <button id="btnAddCustomTerm" type="button" class="btn-primary" style="flex-shrink:0;">新增</button>
+          </div>
+          <div class="row-between">
+            <label class="row" style="font-size:12px; color:var(--muted); cursor:pointer;">
+              <input id="customCaseSensitive" type="checkbox" style="accent-color:var(--primary);" />
+              區分英文大小寫
+            </label>
+            <button id="btnClearCustomTerms" type="button" class="btn-danger" style="padding:3px 8px;">清空詞庫</button>
+          </div>
+          <div id="customTermsList" class="terms-box">
+            <span class="hint">尚未新增自訂敏感詞</span>
+          </div>
+          <p class="hint">💡 自訂詞庫僅暫存於本機瀏覽器記憶體，關閉頁面即清除，避免在共用裝置留存敏感名單。</p>
+        </div>
+
+        <div class="card space-y">
+          <div class="row-between">
+            <div>
+              <h2>內建台灣常見個資偵測規則</h2>
+              <p class="rule-desc">可依需求開啟或關閉特定項目</p>
+            </div>
+            <label class="row" style="font-size:12px; color:var(--muted); cursor:pointer; flex-shrink:0;">
+              <input id="strictChecksum" type="checkbox" checked style="accent-color:var(--primary);" />
+              檢查碼驗證
+            </label>
+          </div>
+          <div id="rulesList" class="rules-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB: IMAGE REDACTION -->
+    <section id="panel-image" class="space-y hidden">
+      <div class="card space-y">
+        <div class="toolbar">
+          <div class="row">
+            <label class="btn-label btn-primary" style="background:var(--primary); color:var(--primary-fg); border-color:var(--primary); font-weight:600;">
+              <span>上傳圖片（JPG / PNG / WebP）</span>
+              <input id="imgFileInput" type="file" accept="image/*" hidden />
+            </label>
+            <select id="imgBrushMode" title="選擇打碼方式">
+              <option value="black">黑框遮蓋（最安全）</option>
+              <option value="white">白框遮蓋</option>
+              <option value="mosaic">像素馬賽克</option>
+            </select>
+            <label id="mosaicSizeWrap" class="row hidden" style="font-size:12px; color:var(--muted);">
+              格數大小
+              <input id="mosaicSize" type="range" min="8" max="40" value="18" style="width:90px; accent-color:var(--primary);" />
+            </label>
+          </div>
+          <div class="row">
+            <button id="btnImgUndo" type="button">復原上一步</button>
+            <button id="btnImgClearMarks" type="button" class="btn-danger">清除所有框選</button>
+            <button id="btnImgDownload" type="button" class="btn-primary">下載去識別化 PNG</button>
+          </div>
+        </div>
+        <div class="row-between">
+          <span id="imgStatusText" class="hint">
+            直接用滑鼠或手指在圖片上拖曳框選要遮蔽的個資（例如截圖中的姓名、帳號、身分證、大頭貼）。
+          </span>
+          <span class="badge-safe" style="font-size:11.5px;">匯出時自動清除 EXIF（GPS / 拍攝時間）</span>
+        </div>
+      </div>
+
+      <div id="imgDropZone" class="card" style="display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:280px; overflow:hidden; padding:12px;">
+        <div id="imgEmptyState" style="text-align:center; padding:32px 16px;" class="space-y">
+          <p style="margin:0; font-size:14px; font-weight:600;">尚未載入圖片</p>
+          <p class="hint">點擊上方「上傳圖片」，或直接將截圖/照片拖曳到這裡。<br />圖片只會在瀏覽器內處理，不會傳送到任何伺服器。</p>
+        </div>
+        <canvas id="imgCanvas" class="hidden" style="max-width:100%; height:auto; border-radius:8px; border:1px solid var(--border); cursor:crosshair; touch-action:none; display:block;"></canvas>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    (() => {
+      // ---------- Built-in Rules ----------
+      const TW_ID_LETTER_MAP = {
+        A: 10, B: 11, C: 12, D: 13, E: 14, F: 15, G: 16, H: 17, I: 34,
+        J: 18, K: 19, L: 20, M: 21, N: 22, O: 35, P: 23, Q: 24, R: 25,
+        S: 26, T: 27, U: 28, V: 29, W: 32, X: 30, Y: 31, Z: 33
+      };
+
+      function isValidTwId(str) {
+        const s = str.toUpperCase();
+        if (!/^[A-Z][12]\d{8}$/.test(s)) return false;
+        const n = TW_ID_LETTER_MAP[s[0]];
+        if (!n) return false;
+        const digits = [Math.floor(n / 10), n % 10, ...s.slice(1).split('').map(Number)];
+        const weights = [1, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1];
+        return digits.reduce((acc, d, i) => acc + d * weights[i], 0) % 10 === 0;
+      }
+
+      function isValidLuhn(str) {
+        const digits = str.replace(/\D/g, '');
+        if (digits.length < 13 || digits.length > 19) return false;
+        let sum = 0, alt = false;
+        for (let i = digits.length - 1; i >= 0; i--) {
+          let n = parseInt(digits[i], 10);
+          if (alt) { n *= 2; if (n > 9) n -= 9; }
+          sum += n; alt = !alt;
+        }
+        return sum % 10 === 0;
+      }
+
+      const RULES = [
+        {
+          id: 'tw_id', label: '身分證', name: '台灣身分證字號',
+          desc: '如 A123456789（可啟用檢查碼驗證減少誤判）',
+          colorClass: 'pii-cat-id', enabled: true,
+          regex: /\b[A-Za-z][12]\d{8}\b/g,
+          validate: (m, strict) => !strict || isValidTwId(m),
+          partial: (m) => m.slice(0, 4) + '***' + m.slice(-3)
+        },
+        {
+          id: 'tw_arc', label: '居留證', name: '台灣居留證號（新/舊式）',
+          desc: '如 A800000014 或 AB12345678',
+          colorClass: 'pii-cat-id', enabled: true,
+          regex: /\b[A-Za-z](?:[89]|[A-Da-d])\d{8}\b/g,
+          partial: (m) => m.slice(0, 4) + '***' + m.slice(-3)
+        },
+        {
+          id: 'mobile', label: '手機', name: '台灣手機號碼',
+          desc: '支援 0912-345-678、0912345678、+886 912-345-678',
+          colorClass: 'pii-cat-contact', enabled: true,
+          regex: /(?:\+886[-\s]?9\d{2}|09\d{2})[-\s]?\d{3}[-\s]?\d{3}\b/g,
+          partial: (m) => {
+            const digits = m.replace(/\D/g, '');
+            return digits.length === 10
+              ? digits.slice(0, 4) + '-***-' + digits.slice(-3)
+              : m.slice(0, 6) + '***' + m.slice(-3);
+          }
+        },
+        {
+          id: 'phone', label: '市話', name: '台灣市話號碼',
+          desc: '支援 02-2345-6789、(04)2233-4455',
+          colorClass: 'pii-cat-contact', enabled: true,
+          regex: /\(?(?:0[2-8])\)?[-\s]?\d{3,4}[-\s]?\d{4}\b/g,
+          partial: (m) => m.slice(0, 4) + '***' + m.slice(-2)
+        },
+        {
+          id: 'email', label: 'Email', name: '電子郵件地址',
+          desc: '如 user@example.com',
+          colorClass: 'pii-cat-contact', enabled: true,
+          regex: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g,
+          partial: (m) => {
+            const [local, dom] = m.split('@');
+            return (local.length <= 2 ? local[0] + '*' : local.slice(0, 2) + '***') + '@' + dom;
+          }
+        },
+        {
+          id: 'credit_card', label: '信用卡', name: '信用卡號',
+          desc: '13-19 碼（含空格或連字號，可啟用 Luhn 檢查）',
+          colorClass: 'pii-cat-finance', enabled: true,
+          regex: /\b(?:\d{4}[-\s]?){3}\d{1,7}\b/g,
+          validate: (m, strict) => {
+            const digits = m.replace(/\D/g, '');
+            return digits.length >= 13 && digits.length <= 19 && (!strict || isValidLuhn(m));
+          },
+          partial: (m) => '****-****-****-' + m.replace(/\D/g, '').slice(-4)
+        },
+        {
+          id: 'bank_account', label: '銀行帳號', name: '銀行 / 匯款帳號（含關鍵字）',
+          desc: '偵測「帳號 / 匯款帳號 / 帳戶」後方的 10-16 位數字',
+          colorClass: 'pii-cat-finance', enabled: true,
+          regex: /(?:銀行帳號|匯款帳號|轉帳帳號|帳號|帳戶)[：:\s]*(\d[\d-]{9,19}\d)/g,
+          captureGroup: 1,
+          partial: (m) => '****' + m.slice(-4)
+        },
+        {
+          id: 'tax_id', label: '統編', name: '統一編號（含關鍵字）',
+          desc: '偵測「統一編號 / 統編」後方的 8 碼數字',
+          colorClass: 'pii-cat-finance', enabled: true,
+          regex: /(?:統一編號|統編)[：:\s]*(\d{8})\b/g,
+          captureGroup: 1,
+          partial: (m) => m.slice(0, 2) + '****' + m.slice(-2)
+        },
+        {
+          id: 'passport', label: '護照', name: '護照號碼（含關鍵字）',
+          desc: '偵測「護照 / 護照號碼」後方的英數號碼',
+          colorClass: 'pii-cat-id', enabled: true,
+          regex: /(?:護照號碼|護照|Passport(?:\s*No\.?)?)[：:\s]*([A-Za-z0-9]{8,10})\b/gi,
+          captureGroup: 1,
+          partial: (m) => m.slice(0, 2) + '*****' + m.slice(-2)
+        },
+        {
+          id: 'address', label: '地址', name: '台灣地址',
+          desc: '縣市開頭並含路/街/段/巷/弄/號/樓/室之完整地址',
+          colorClass: 'pii-cat-location', enabled: true,
+          regex: /(?:台|臺)(?:北|中|南|東|灣)(?:市|縣)?[^\s，,。；;、\n]{0,40}?號(?:之\d+)?(?:\s?\d+\s?樓(?:之\d+)?)?(?:\s?\d+\s?室)?|(?:新北|桃園|基隆|新竹|苗栗|彰化|南投|雲林|嘉義|屏東|宜蘭|花蓮|澎湖|金門|連江)(?:市|縣)[^\s，,。；;、\n]{0,40}?號(?:之\d+)?(?:\s?\d+\s?樓(?:之\d+)?)?(?:\s?\d+\s?室)?/g,
+          partial: (m) => m.slice(0, 6) + '******'
+        },
+        {
+          id: 'date', label: '日期', name: '完整日期 / 生日',
+          desc: '民國（113年5月2日）或西元（1990/05/02、1990-05-02）',
+          colorClass: 'pii-cat-meta', enabled: true,
+          regex: /(?:民國\s?)?\d{2,3}\s?年\s?\d{1,2}\s?月\s?\d{1,2}\s?日|\b(?:19|20)\d{2}[\/\-\.]\d{1,2}[\/\-\.]\d{1,2}\b/g,
+          partial: (m) => m.replace(/\d/g, '*')
+        },
+        {
+          id: 'license_plate', label: '車牌', name: '台灣車牌（預設關閉）',
+          desc: '如 ABC-1234、1234-AB（易與型號混淆，建議按需開啟）',
+          colorClass: 'pii-cat-location', enabled: false,
+          regex: /\b(?:[A-Z]{2,3}-\d{4}|\d{4}-[A-Z]{2})\b/g,
+          partial: (m) => m.slice(0, 3) + '****'
+        },
+        {
+          id: 'ip', label: 'IP', name: 'IPv4 位址',
+          desc: '如 192.168.1.10',
+          colorClass: 'pii-cat-meta', enabled: true,
+          regex: /\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b/g,
+          partial: (m) => m.split('.').slice(0, 2).join('.') + '.*.*'
+        }
+      ];
+
+      // ---------- State ----------
+      let customTerms = [];
+      let valueToToken = new Map();
+      let tokenToValue = new Map();
+      let categoryCounters = {};
+      let skippedKeys = new Set();
+      let uploadedFileName = '';
+      let currentWorkbook = null; // SheetJS workbook when an Excel file is loaded
+      let restoreHighlightMode = false;
+      let pdfjsModulePromise = null;
+
+      const $ = (id) => document.getElementById(id);
+
+      function escapeHtml(str) {
+        return str.replace(/[&<>"']/g, (ch) => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[ch]));
+      }
+      function escapeRegex(str) {
+        return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = $('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+      }
+
+      function setFileStatus(msg, type = 'info') {
+        const box = $('fileStatus');
+        box.classList.remove('hidden', 'error', 'success');
+        if (type === 'error' || type === 'success') box.classList.add(type);
+        $('fileStatusText').textContent = msg;
+      }
+
+      async function copyText(text, successMsg) {
+        if (!text) return showToast('目前沒有可複製的內容');
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast(successMsg);
+        } catch {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); showToast(successMsg); }
+          catch { showToast('複製失敗，請手動選取複製'); }
+          document.body.removeChild(ta);
+        }
+      }
+
+      // ---------- Client-side PDF & Word (.docx) Parsing ----------
+      async function getPdfJs() {
+        if (!pdfjsModulePromise) {
+          pdfjsModulePromise = import('./vendor/pdf.min.mjs').then((mod) => {
+            mod.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
+            return mod;
+          });
+        }
+        return pdfjsModulePromise;
+      }
+
+      async function extractPdfText(file) {
+        setFileStatus(`正在本機載入 PDF 解析引擎…`);
+        const pdfjsLib = await getPdfJs();
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        const pages = [];
+        for (let p = 1; p <= pdf.numPages; p++) {
+          setFileStatus(`正在本機解析 PDF：第 ${p} / ${pdf.numPages} 頁（檔案未上傳）…`);
+          const page = await pdf.getPage(p);
+          const content = await page.getTextContent();
+          // Reconstruct line breaks roughly based on Y coordinate change
+          let lastY = null;
+          let line = '';
+          const lines = [];
+          for (const item of content.items) {
+            if (!('str' in item)) continue;
+            const y = item.transform ? Math.round(item.transform[5]) : lastY;
+            if (lastY !== null && Math.abs(y - lastY) > 4) {
+              lines.push(line.trimEnd());
+              line = '';
+            }
+            line += (item.str || '') + (item.hasEOL ? '\n' : ' ');
+            lastY = y;
+          }
+          if (line.trim()) lines.push(line.trimEnd());
+          const pageText = lines.join('\n').trim();
+          pages.push(`--- 第 ${p} 頁 ---\n${pageText}`);
+        }
+        const combined = pages.join('\n\n').trim();
+        const hasRealText = combined.replace(/---\s*第\s*\d+\s*頁\s*---/g, '').trim().length > 0;
+        if (!hasRealText) {
+          setFileStatus(`「${file.name}」似乎是掃描影像型 PDF，偵測不到可擷取的文字層。`, 'error');
+        } else {
+          setFileStatus(`已在本機完成解析：${file.name}（共 ${pdf.numPages} 頁，檔案未離開你的裝置）`, 'success');
+        }
+        return combined;
+      }
+
+      async function extractDocxText(file) {
+        if (!window.mammoth) throw new Error('Word 解析模組尚未載入完成，請稍後再試。');
+        setFileStatus(`正在本機解析 Word 檔：${file.name}（檔案未上傳）…`);
+        const arrayBuffer = await file.arrayBuffer();
+        const result = await window.mammoth.extractRawText({ arrayBuffer });
+        setFileStatus(`已在本機完成解析：${file.name}（檔案未離開你的裝置）`, 'success');
+        return (result.value || '').trim();
+      }
+
+      async function extractExcelFile(file) {
+        if (!window.XLSX) throw new Error('Excel 解析模組尚未載入完成，請稍後再試。');
+        setFileStatus(`正在本機解析 Excel 檔：${file.name}（檔案未上傳）…`);
+        const arrayBuffer = await file.arrayBuffer();
+        const wb = window.XLSX.read(arrayBuffer, { type: 'array' });
+        currentWorkbook = wb;
+        const sections = [];
+        for (const name of wb.SheetNames) {
+          const sheet = wb.Sheets[name];
+          const csv = window.XLSX.utils.sheet_to_csv(sheet, { blankrows: false });
+          sections.push(`--- 工作表：${name} ---\n${csv.trim()}`);
+        }
+        setFileStatus(`已在本機完成解析：${file.name}（共 ${wb.SheetNames.length} 個工作表，可點擊「下載 .xlsx」保留表格結構匯出）`, 'success');
+        $('btnDownloadXlsx').classList.remove('hidden');
+        return sections.join('\n\n').trim();
+      }
+
+      async function handleUploadedFile(file) {
+        if (!file) return;
+        uploadedFileName = file.name;
+        currentWorkbook = null;
+        $('btnDownloadXlsx').classList.add('hidden');
+        const lower = file.name.toLowerCase();
+        try {
+          let extracted = '';
+          if (lower.endsWith('.pdf')) {
+            extracted = await extractPdfText(file);
+          } else if (lower.endsWith('.docx')) {
+            extracted = await extractDocxText(file);
+          } else if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
+            extracted = await extractExcelFile(file);
+          } else if (lower.endsWith('.doc')) {
+            setFileStatus('舊版 .doc 二進位格式無法直接在瀏覽器解析，請先在 Word / Google 文件另存為 .docx 或 .txt 後再上傳。', 'error');
+            return;
+          } else {
+            extracted = await file.text();
+            setFileStatus(`已在本機載入：${file.name}（檔案未離開你的裝置）`, 'success');
+          }
+          $('rawInput').value = extracted;
+          skippedKeys.clear();
+          runRedaction();
+          showToast(`已載入並完成偵測：${file.name}`);
+        } catch (err) {
+          console.error(err);
+          setFileStatus(`解析「${file.name}」時發生錯誤：${err.message || '檔案可能受密碼保護或格式不支援'}`, 'error');
+        }
+      }
+
+      // ---------- Token Allocation ----------
+      function getOrCreateToken(label, value) {
+        const key = `${label}::${value}`;
+        if (valueToToken.has(key)) return valueToToken.get(key);
+        categoryCounters[label] = (categoryCounters[label] || 0) + 1;
+        const token = `[${label}_${categoryCounters[label]}]`;
+        valueToToken.set(key, token);
+        tokenToValue.set(token, { value, label });
+        return token;
+      }
+
+      function resetMappingState() {
+        valueToToken.clear();
+        tokenToValue.clear();
+        categoryCounters = {};
+        skippedKeys.clear();
+      }
+
+      // ---------- Detection Engine ----------
+      function detectMatches(text) {
+        const candidates = [];
+        const strict = $('strictChecksum').checked;
+        const caseSensitive = $('customCaseSensitive').checked;
+
+        for (const item of customTerms) {
+          if (!item.term) continue;
+          const re = new RegExp(escapeRegex(item.term), caseSensitive ? 'g' : 'gi');
+          let m;
+          while ((m = re.exec(text)) !== null) {
+            if (!m[0].length) break;
+            candidates.push({
+              start: m.index, end: m.index + m[0].length,
+              value: m[0], label: item.category,
+              colorClass: 'pii-cat-custom', priority: 100,
+              partial: (v) => v.length <= 2 ? v[0] + '*' : v[0] + '*'.repeat(Math.min(v.length - 2, 4)) + v.slice(-1)
+            });
+          }
+        }
+
+        for (const rule of RULES) {
+          if (!rule.enabled) continue;
+          const re = new RegExp(rule.regex.source, rule.regex.flags);
+          let m;
+          while ((m = re.exec(text)) !== null) {
+            if (!m[0].length) break;
+            let start = m.index;
+            let val = m[0];
+            if (rule.captureGroup && m[rule.captureGroup]) {
+              val = m[rule.captureGroup];
+              start = m.index + m[0].lastIndexOf(val);
+            }
+            if (rule.validate && !rule.validate(val, strict)) continue;
+            candidates.push({
+              start, end: start + val.length,
+              value: val, label: rule.label,
+              colorClass: rule.colorClass, priority: 10,
+              partial: rule.partial
+            });
+          }
+        }
+
+        candidates.sort((a, b) => {
+          if (a.start !== b.start) return a.start - b.start;
+          if (b.priority !== a.priority) return b.priority - a.priority;
+          return (b.end - b.start) - (a.end - a.start);
+        });
+
+        const resolved = [];
+        let cursor = -1;
+        for (const c of candidates) {
+          if (c.start >= cursor) {
+            resolved.push(c);
+            cursor = c.end;
+          } else {
+            const prev = resolved[resolved.length - 1];
+            if (prev && c.priority > prev.priority) {
+              resolved[resolved.length - 1] = c;
+              cursor = c.end;
+            }
+          }
+        }
+        return resolved;
+      }
+
+      // ---------- Render Redaction ----------
+      function runRedaction() {
+        const text = $('rawInput').value;
+        $('inputCharCount').textContent = `${text.length.toLocaleString()} 字`;
+        const mode = $('maskMode').value;
+        const matches = detectMatches(text);
+
+        if (!text) {
+          $('redactedOutput').value = '';
+          $('redactedCountBadge').textContent = '已遮罩 0 處';
+          $('summaryPills').innerHTML = '<span class="hint">尚未輸入資料</span>';
+          $('highlightPreview').innerHTML = '<span class="hint">輸入或上傳檔案後，這裡會以顏色標示每一處偵測到的個資，方便你在傳給 AI 前做最後確認。</span>';
+          renderMappingTable();
+          return;
+        }
+
+        let output = '', previewHtml = '', cursor = 0, activeCount = 0;
+        const countsByLabel = {};
+
+        for (const m of matches) {
+          const between = text.slice(cursor, m.start);
+          output += between;
+          previewHtml += escapeHtml(between);
+
+          const matchKey = `${m.start}:${m.end}:${m.value}`;
+          const isSkipped = skippedKeys.has(matchKey);
+          let replacement = m.value;
+
+          if (!isSkipped) {
+            activeCount++;
+            countsByLabel[m.label] = (countsByLabel[m.label] || 0) + 1;
+            if (mode === 'token') replacement = getOrCreateToken(m.label, m.value);
+            else if (mode === 'label') replacement = `[已遮罩: ${m.label}]`;
+            else if (mode === 'partial') replacement = m.partial ? m.partial(m.value) : '***';
+          }
+
+          output += replacement;
+          const title = isSkipped ? '已保留原樣（點擊重新遮罩）' : `${m.label} → ${replacement}（點擊改為保留原樣）`;
+          previewHtml += `<mark class="pii-mark ${m.colorClass}${isSkipped ? ' skipped' : ''}" data-key="${escapeHtml(matchKey)}" title="${escapeHtml(title)}">${escapeHtml(m.value)}</mark>`;
+          cursor = m.end;
+        }
+
+        const tail = text.slice(cursor);
+        output += tail;
+        previewHtml += escapeHtml(tail);
+
+        $('redactedOutput').value = output;
+        $('redactedCountBadge').textContent = `已遮罩 ${activeCount} 處`;
+        $('highlightPreview').innerHTML = previewHtml;
+
+        $('highlightPreview').querySelectorAll('mark.pii-mark').forEach((el) => {
+          el.addEventListener('click', () => {
+            const key = el.dataset.key;
+            if (skippedKeys.has(key)) skippedKeys.delete(key);
+            else skippedKeys.add(key);
+            runRedaction();
+          });
+        });
+
+        const entries = Object.entries(countsByLabel);
+        $('summaryPills').innerHTML = entries.length === 0
+          ? '<span class="hint" style="color:var(--success);">未偵測到須遮罩的個資</span>'
+          : entries.map(([label, cnt]) => `<span class="pill">${escapeHtml(label)} ${cnt}</span>`).join('');
+
+        renderMappingTable();
+        runRestore();
+      }
+
+      function renderMappingTable() {
+        const size = tokenToValue.size;
+        $('mappingCountBadge').textContent = `對照表：${size} 筆`;
+        const tbody = $('mappingTableBody');
+        if (size === 0) {
+          tbody.innerHTML = '<tr><td colspan="3" class="hint" style="padding:10px 0;">尚無對照紀錄</td></tr>';
+          return;
+        }
+        const rows = [];
+        for (const [token, info] of tokenToValue.entries()) {
+          rows.push(`<tr><td class="token-cell">${escapeHtml(token)}</td><td style="color:var(--muted); white-space:nowrap;">${escapeHtml(info.label)}</td><td style="word-break:break-all;">${escapeHtml(info.value)}</td></tr>`);
+        }
+        tbody.innerHTML = rows.join('');
+      }
+
+      // ---------- Restore Engine ----------
+      function runRestore() {
+        const text = $('aiResponseInput').value;
+        if (!text) {
+          $('restoredOutput').value = '';
+          $('restoredHighlight').innerHTML = '';
+          $('restoredCountBadge').textContent = '還原 0 處';
+          return;
+        }
+        let count = 0;
+        const tokenRegex = /\[[^\s\[\]]+?_\d+\]/g;
+        const restored = text.replace(tokenRegex, (tok) => {
+          const info = tokenToValue.get(tok);
+          if (info) { count++; return info.value; }
+          return tok;
+        });
+        $('restoredOutput').value = restored;
+        $('restoredCountBadge').textContent = `還原 ${count} 處`;
+
+        let html = '', lastIdx = 0;
+        text.replace(tokenRegex, (tok, idx) => {
+          html += escapeHtml(text.slice(lastIdx, idx));
+          const info = tokenToValue.get(tok);
+          html += info
+            ? `<mark class="pii-mark pii-cat-location" title="原代號：${escapeHtml(tok)}">${escapeHtml(info.value)}</mark>`
+            : escapeHtml(tok);
+          lastIdx = idx + tok.length;
+          return tok;
+        });
+        html += escapeHtml(text.slice(lastIdx));
+        $('restoredHighlight').innerHTML = html;
+      }
+
+      // ---------- Rules & Custom Terms ----------
+      function renderRulesList() {
+        const container = $('rulesList');
+        container.innerHTML = RULES.map((r) => `
+          <label class="rule-item">
+            <input type="checkbox" data-rule-id="${r.id}" ${r.enabled ? 'checked' : ''} />
+            <div style="min-width:0; flex:1;">
+              <div class="row" style="gap:6px;">
+                <span style="font-size:12.5px; font-weight:600;">${escapeHtml(r.name)}</span>
+                <span class="pii-mark ${r.colorClass}" style="font-size:11.5px; padding:0 6px; border:none;">${escapeHtml(r.label)}</span>
+              </div>
+              <p class="rule-desc">${escapeHtml(r.desc)}</p>
+            </div>
+          </label>
+        `).join('');
+        container.querySelectorAll('input[data-rule-id]').forEach((cb) => {
+          cb.addEventListener('change', (e) => {
+            const rule = RULES.find((r) => r.id === e.target.dataset.ruleId);
+            if (rule) rule.enabled = e.target.checked;
+            runRedaction();
+          });
+        });
+      }
+
+      function renderCustomTerms() {
+        const container = $('customTermsList');
+        if (customTerms.length === 0) {
+          container.innerHTML = '<span class="hint">尚未新增自訂敏感詞</span>';
+          return;
+        }
+        container.innerHTML = customTerms.map((item, idx) => `
+          <span class="term-chip">
+            <span style="color:var(--muted);">${escapeHtml(item.category)}:</span>
+            <span style="font-weight:500;">${escapeHtml(item.term)}</span>
+            <button type="button" data-idx="${idx}" aria-label="移除">×</button>
+          </span>
+        `).join('');
+        container.querySelectorAll('button[data-idx]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            customTerms.splice(Number(btn.dataset.idx), 1);
+            renderCustomTerms();
+            runRedaction();
+          });
+        });
+      }
+
+      function addCustomTermsFromInput(raw, category) {
+        const parts = raw.split(/[\n,，、;；]+/).map((s) => s.trim()).filter(Boolean);
+        let added = 0;
+        for (const p of parts) {
+          if (!customTerms.some((t) => t.term === p && t.category === category)) {
+            customTerms.push({ term: p, category });
+            added++;
+          }
+        }
+        if (added > 0) {
+          renderCustomTerms();
+          runRedaction();
+          showToast(`已新增 ${added} 個自訂遮罩詞`);
+        }
+      }
+
+      // ---------- Events ----------
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.tab;
+          document.querySelectorAll('.tab-btn').forEach((b) => {
+            const active = b.dataset.tab === target;
+            b.classList.toggle('active', active);
+            b.setAttribute('aria-selected', String(active));
+          });
+          ['redact', 'image', 'restore', 'rules'].forEach((t) => {
+            $('panel-' + t).classList.toggle('hidden', t !== target);
+          });
+        });
+      });
+
+      document.querySelectorAll('.mobile-switcher button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.mobilePane;
+          document.querySelectorAll('.mobile-switcher button').forEach((b) => {
+            b.classList.toggle('active', b.dataset.mobilePane === target);
+          });
+          $('pane-input').classList.toggle('hidden', target !== 'input');
+          $('pane-output').classList.toggle('hidden', target !== 'output');
+          $('pane-preview').classList.toggle('hidden', target !== 'preview');
+        });
+      });
+
+      $('rawInput').addEventListener('input', runRedaction);
+      $('maskMode').addEventListener('change', runRedaction);
+      $('strictChecksum').addEventListener('change', runRedaction);
+      $('customCaseSensitive').addEventListener('change', runRedaction);
+
+      $('btnCopyOutput').addEventListener('click', () => copyText($('redactedOutput').value, '已複製去識別化結果，可安心貼給 AI'));
+
+      function redactStringValue(str) {
+        const mode = $('maskMode').value;
+        const matches = detectMatches(str);
+        if (matches.length === 0) return { text: str, count: 0 };
+        let out = '', cursor = 0;
+        for (const m of matches) {
+          out += str.slice(cursor, m.start);
+          let replacement = m.value;
+          if (mode === 'token') replacement = getOrCreateToken(m.label, m.value);
+          else if (mode === 'label') replacement = `[已遮罩: ${m.label}]`;
+          else if (mode === 'partial') replacement = m.partial ? m.partial(m.value) : '***';
+          out += replacement;
+          cursor = m.end;
+        }
+        out += str.slice(cursor);
+        return { text: out, count: matches.length };
+      }
+
+      $('btnDownloadXlsx').addEventListener('click', () => {
+        if (!currentWorkbook || !window.XLSX) {
+          return showToast('請先上傳 Excel 檔案');
+        }
+        const outWb = window.XLSX.utils.book_new();
+        let totalReplaced = 0;
+        for (const sheetName of currentWorkbook.SheetNames) {
+          const sheet = currentWorkbook.Sheets[sheetName];
+          const rows = window.XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+          const redactedRows = rows.map((row) =>
+            row.map((cell) => {
+              if (cell === null || cell === undefined || cell === '') return cell;
+              const str = String(cell);
+              const { text, count } = redactStringValue(str);
+              if (count > 0) {
+                totalReplaced += count;
+                return text;
+              }
+              return cell;
+            })
+          );
+          const outSheet = window.XLSX.utils.aoa_to_sheet(redactedRows);
+          window.XLSX.utils.book_append_sheet(outWb, outSheet, sheetName);
+        }
+        renderMappingTable();
+        const baseName = uploadedFileName ? uploadedFileName.replace(/\.[^.]+$/, '') : 'deidentified';
+        window.XLSX.writeFile(outWb, `${baseName}_去識別化.xlsx`);
+        showToast(`已匯出 Excel（共遮罩 ${totalReplaced} 處）`);
+      });
+
+      $('btnDownloadOutput').addEventListener('click', () => {
+        const content = $('redactedOutput').value;
+        if (!content) return showToast('目前沒有可下載的內容');
+        const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const baseName = uploadedFileName ? uploadedFileName.replace(/\.[^.]+$/, '') : 'deidentified';
+        a.href = url;
+        a.download = `${baseName}_去識別化.txt`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('已下載去識別化檔案');
+      });
+
+      $('fileInput').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (file) handleUploadedFile(file);
+        e.target.value = '';
+      });
+
+      // Drag and drop on input pane
+      const dropZone = $('pane-input');
+      ['dragenter', 'dragover'].forEach((evt) => {
+        dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dropZone.classList.add('drag-over');
+        });
+      });
+      ['dragleave', 'drop'].forEach((evt) => {
+        dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dropZone.classList.remove('drag-over');
+        });
+      });
+      dropZone.addEventListener('drop', (e) => {
+        const file = e.dataTransfer?.files?.[0];
+        if (file) handleUploadedFile(file);
+      });
+
+      $('btnDismissFileStatus').addEventListener('click', () => $('fileStatus').classList.add('hidden'));
+
+      $('btnAddSelection').addEventListener('click', () => {
+        const ta = $('rawInput');
+        const sel = ta.value.slice(ta.selectionStart, ta.selectionEnd).trim();
+        if (!sel) return showToast('請先在原始資料框內反白選取想遮罩的文字');
+        addCustomTermsFromInput(sel, '姓名');
+      });
+
+      $('btnLoadSample').addEventListener('click', () => {
+        customTerms = [
+          { term: '陳小明', category: '姓名' },
+          { term: '王美華', category: '姓名' },
+          { term: '星光科技有限公司', category: '公司' }
+        ];
+        renderCustomTerms();
+        $('rawInput').value = `客服工單摘要（內部測試範例）：
+客戶姓名：陳小明（聯絡窗口：王美華）
+公司名稱：星光科技有限公司，統一編號：12345678
+身分證字號：A123456789
+聯絡手機：0912-345-678 / 市話：02-2345-6789
+電子信箱：xiaoming.chen@example.com
+通訊地址：台北市信義區市府路1號10樓
+出生日期：1992/08/15（建檔：115年12月20日）
+匯款帳號：00412345678901
+登入來源 IP：192.168.1.105
+
+請幫我把以上內容整理成一封禮貌的跟進回覆草稿，感謝！`;
+        skippedKeys.clear();
+        runRedaction();
+        showToast('已載入台灣情境範例（皆為虛構資料）');
+      });
+
+      $('btnClearAll').addEventListener('click', () => {
+        $('rawInput').value = '';
+        $('aiResponseInput').value = '';
+        $('fileStatus').classList.add('hidden');
+        $('btnDownloadXlsx').classList.add('hidden');
+        uploadedFileName = '';
+        currentWorkbook = null;
+        resetMappingState();
+        runRedaction();
+        runRestore();
+        showToast('已清空所有文字與對照表');
+      });
+
+      $('btnResetMap').addEventListener('click', () => {
+        resetMappingState();
+        runRedaction();
+        showToast('已重置代號編號');
+      });
+
+      $('btnExportMap').addEventListener('click', () => {
+        if (tokenToValue.size === 0) return showToast('目前對照表為空');
+        const data = {
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          entries: Array.from(tokenToValue.entries()).map(([token, info]) => ({ token, label: info.label, value: info.value }))
+        };
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `pii_mapping_${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('已匯出對照表 JSON（請妥善保管）');
+      });
+
+      $('importMapInput').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result || '{}'));
+            if (!Array.isArray(parsed.entries)) throw new Error('invalid');
+            resetMappingState();
+            for (const entry of parsed.entries) {
+              if (entry.token && entry.value && entry.label) {
+                tokenToValue.set(entry.token, { value: entry.value, label: entry.label });
+                valueToToken.set(`${entry.label}::${entry.value}`, entry.token);
+                const numMatch = /_(\d+)\]$/.exec(entry.token);
+                if (numMatch) {
+                  categoryCounters[entry.label] = Math.max(categoryCounters[entry.label] || 0, parseInt(numMatch[1], 10));
+                }
+              }
+            }
+            renderMappingTable();
+            runRestore();
+            showToast(`已匯入 ${tokenToValue.size} 筆對照紀錄`);
+          } catch {
+            showToast('匯入失敗：JSON 格式不正確');
+          }
+        };
+        reader.readAsText(file, 'UTF-8');
+        e.target.value = '';
+      });
+
+      $('aiResponseInput').addEventListener('input', runRestore);
+      $('btnClearRestore').addEventListener('click', () => { $('aiResponseInput').value = ''; runRestore(); });
+      $('btnCopyRestored').addEventListener('click', () => copyText($('restoredOutput').value, '已複製還原後的內容'));
+      $('btnToggleRestoreView').addEventListener('click', () => {
+        restoreHighlightMode = !restoreHighlightMode;
+        $('restoredOutput').classList.toggle('hidden', restoreHighlightMode);
+        $('restoredHighlight').classList.toggle('hidden', !restoreHighlightMode);
+        $('btnToggleRestoreView').textContent = restoreHighlightMode ? '顯示純文字' : '顯示高亮';
+      });
+
+      $('btnAddCustomTerm').addEventListener('click', () => {
+        const val = $('customTermInput').value;
+        if (!val.trim()) return;
+        addCustomTermsFromInput(val, $('customCategory').value);
+        $('customTermInput').value = '';
+      });
+      $('customTermInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); $('btnAddCustomTerm').click(); }
+      });
+      $('btnClearCustomTerms').addEventListener('click', () => {
+        customTerms = [];
+        renderCustomTerms();
+        runRedaction();
+        showToast('已清空自訂敏感詞庫');
+      });
+
+      // ---------- Client-side Image Redaction (Canvas + Auto EXIF Strip) ----------
+      const imgCanvas = $('imgCanvas');
+      const imgCtx = imgCanvas.getContext('2d');
+      let imgLoaded = null;
+      let imgFileName = '';
+      let imgBoxes = []; // { x, y, w, h, mode, blockSize }
+      let imgDragging = false;
+      let imgStart = { x: 0, y: 0 };
+      let imgCurrent = null;
+
+      function getCanvasPoint(e) {
+        const rect = imgCanvas.getBoundingClientRect();
+        const scaleX = imgCanvas.width / rect.width;
+        const scaleY = imgCanvas.height / rect.height;
+        return {
+          x: Math.max(0, Math.min(imgCanvas.width, (e.clientX - rect.left) * scaleX)),
+          y: Math.max(0, Math.min(imgCanvas.height, (e.clientY - rect.top) * scaleY))
+        };
+      }
+
+      function applyMosaicRect(x, y, w, h, blockSize) {
+        const rx = Math.max(0, Math.floor(x));
+        const ry = Math.max(0, Math.floor(y));
+        const rw = Math.min(imgCanvas.width - rx, Math.ceil(w));
+        const rh = Math.min(imgCanvas.height - ry, Math.ceil(h));
+        if (rw <= 0 || rh <= 0) return;
+        const step = Math.max(4, Math.floor(blockSize));
+        const imgData = imgCtx.getImageData(rx, ry, rw, rh);
+        const d = imgData.data;
+        for (let py = 0; py < rh; py += step) {
+          for (let px = 0; px < rw; px += step) {
+            const bw = Math.min(step, rw - px);
+            const bh = Math.min(step, rh - py);
+            let r = 0, g = 0, b = 0, count = 0;
+            for (let dy = 0; dy < bh; dy++) {
+              for (let dx = 0; dx < bw; dx++) {
+                const idx = ((py + dy) * rw + (px + dx)) * 4;
+                r += d[idx]; g += d[idx + 1]; b += d[idx + 2]; count++;
+              }
+            }
+            r = Math.round(r / count); g = Math.round(g / count); b = Math.round(b / count);
+            for (let dy = 0; dy < bh; dy++) {
+              for (let dx = 0; dx < bw; dx++) {
+                const idx = ((py + dy) * rw + (px + dx)) * 4;
+                d[idx] = r; d[idx + 1] = g; d[idx + 2] = b;
+              }
+            }
+          }
+        }
+        imgCtx.putImageData(imgData, rx, ry);
+      }
+
+      function drawImageBox(box) {
+        if (box.w < 2 || box.h < 2) return;
+        if (box.mode === 'black') {
+          imgCtx.fillStyle = '#000000';
+          imgCtx.fillRect(box.x, box.y, box.w, box.h);
+        } else if (box.mode === 'white') {
+          imgCtx.fillStyle = '#ffffff';
+          imgCtx.fillRect(box.x, box.y, box.w, box.h);
+        } else if (box.mode === 'mosaic') {
+          applyMosaicRect(box.x, box.y, box.w, box.h, box.blockSize);
+        }
+      }
+
+      function renderImageCanvas() {
+        if (!imgLoaded) return;
+        imgCtx.clearRect(0, 0, imgCanvas.width, imgCanvas.height);
+        imgCtx.drawImage(imgLoaded, 0, 0, imgCanvas.width, imgCanvas.height);
+        for (const box of imgBoxes) drawImageBox(box);
+        if (imgCurrent) {
+          drawImageBox(imgCurrent);
+          imgCtx.save();
+          imgCtx.strokeStyle = '#3b82f6';
+          imgCtx.lineWidth = Math.max(2, Math.round(imgCanvas.width / 400));
+          imgCtx.setLineDash([8, 6]);
+          imgCtx.strokeRect(imgCurrent.x, imgCurrent.y, imgCurrent.w, imgCurrent.h);
+          imgCtx.restore();
+        }
+      }
+
+      function loadImageFile(file) {
+        if (!file || !file.type.startsWith('image/')) {
+          return showToast('請選擇圖片檔案（JPG / PNG / WebP 等）');
+        }
+        imgFileName = file.name;
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          imgLoaded = img;
+          imgBoxes = [];
+          imgCanvas.width = img.naturalWidth;
+          imgCanvas.height = img.naturalHeight;
+          $('imgEmptyState').classList.add('hidden');
+          imgCanvas.classList.remove('hidden');
+          renderImageCanvas();
+          $('imgStatusText').textContent = `已載入「${file.name}」（${img.naturalWidth} × ${img.naturalHeight} px）— 直接拖曳框選要打碼的區域。`;
+          URL.revokeObjectURL(url);
+          showToast(`已載入圖片：${file.name}`);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          showToast('圖片載入失敗，請確認格式是否正確');
+        };
+        img.src = url;
+      }
+
+      $('imgFileInput').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (file) loadImageFile(file);
+        e.target.value = '';
+      });
+
+      const imgDropZone = $('imgDropZone');
+      ['dragenter', 'dragover'].forEach((evt) => {
+        imgDropZone.addEventListener(evt, (e) => { e.preventDefault(); imgDropZone.classList.add('drag-over'); });
+      });
+      ['dragleave', 'drop'].forEach((evt) => {
+        imgDropZone.addEventListener(evt, (e) => { e.preventDefault(); imgDropZone.classList.remove('drag-over'); });
+      });
+      imgDropZone.addEventListener('drop', (e) => {
+        const file = e.dataTransfer?.files?.[0];
+        if (file) loadImageFile(file);
+      });
+
+      $('imgBrushMode').addEventListener('change', (e) => {
+        $('mosaicSizeWrap').classList.toggle('hidden', e.target.value !== 'mosaic');
+      });
+
+      imgCanvas.addEventListener('pointerdown', (e) => {
+        if (!imgLoaded) return;
+        e.preventDefault();
+        imgCanvas.setPointerCapture(e.pointerId);
+        imgDragging = true;
+        imgStart = getCanvasPoint(e);
+        imgCurrent = {
+          x: imgStart.x, y: imgStart.y, w: 0, h: 0,
+          mode: $('imgBrushMode').value,
+          blockSize: Number($('mosaicSize').value)
+        };
+      });
+      imgCanvas.addEventListener('pointermove', (e) => {
+        if (!imgDragging || !imgCurrent) return;
+        const p = getCanvasPoint(e);
+        imgCurrent.x = Math.min(imgStart.x, p.x);
+        imgCurrent.y = Math.min(imgStart.y, p.y);
+        imgCurrent.w = Math.abs(p.x - imgStart.x);
+        imgCurrent.h = Math.abs(p.y - imgStart.y);
+        renderImageCanvas();
+      });
+      function finishImgDrag() {
+        if (!imgDragging) return;
+        imgDragging = false;
+        if (imgCurrent && imgCurrent.w >= 4 && imgCurrent.h >= 4) {
+          imgBoxes.push(imgCurrent);
+        }
+        imgCurrent = null;
+        renderImageCanvas();
+      }
+      imgCanvas.addEventListener('pointerup', finishImgDrag);
+      imgCanvas.addEventListener('pointercancel', finishImgDrag);
+
+      $('btnImgUndo').addEventListener('click', () => {
+        if (!imgBoxes.length) return showToast('沒有可復原的框選');
+        imgBoxes.pop();
+        renderImageCanvas();
+        showToast('已復原上一個框選');
+      });
+      $('btnImgClearMarks').addEventListener('click', () => {
+        if (!imgBoxes.length) return;
+        imgBoxes = [];
+        renderImageCanvas();
+        showToast('已清除所有打碼框選');
+      });
+      $('btnImgDownload').addEventListener('click', () => {
+        if (!imgLoaded) return showToast('請先上傳圖片');
+        renderImageCanvas();
+        imgCanvas.toBlob((blob) => {
+          if (!blob) return showToast('匯出圖片失敗');
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          const baseName = imgFileName ? imgFileName.replace(/\.[^.]+$/, '') : 'image';
+          a.href = url;
+          a.download = `${baseName}_去識別化.png`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('已下載去識別化 PNG（已自動清除 EXIF 中繼資料）');
+        }, 'image/png');
+      });
+
+      renderRulesList();
+      renderCustomTerms();
+      renderMappingTable();
+    })();
+  </script>
+</body>
+</html>
