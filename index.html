@@ -1502,14 +1502,41 @@
         return { text: out, count: matches.length };
       }
 
+      function sanitizeExcelSheetName(rawName, usedNames) {
+        // Excel forbids \ / ? * [ ] : and caps sheet tab names at 31 characters.
+        let clean = String(rawName || 'Sheet')
+          .replace(/\[/g, '（')
+          .replace(/\]/g, '）')
+          .replace(/:/g, '：')
+          .replace(/[\\/?*]/g, '_')
+          .trim() || 'Sheet';
+        if (clean.length > 31) clean = clean.slice(0, 31);
+        let candidate = clean;
+        let idx = 2;
+        while (usedNames.has(candidate.toLowerCase())) {
+          const suffix = `_${idx++}`;
+          candidate = clean.slice(0, 31 - suffix.length) + suffix;
+        }
+        usedNames.add(candidate.toLowerCase());
+        return candidate;
+      }
+
       $('btnDownloadXlsx').addEventListener('click', () => {
         if (!currentWorkbook || !window.XLSX) {
           return showToast('請先上傳 Excel 檔案');
         }
         const outWb = window.XLSX.utils.book_new();
+        const usedSheetNames = new Set();
         let totalReplaced = 0;
+        let renamedSheets = 0;
         for (const sheetName of currentWorkbook.SheetNames) {
           const sheet = currentWorkbook.Sheets[sheetName];
+          const { text: redactedSheetName, count: nameCount } = redactStringValue(sheetName);
+          if (nameCount > 0) {
+            totalReplaced += nameCount;
+            renamedSheets++;
+          }
+          const safeSheetName = sanitizeExcelSheetName(redactedSheetName, usedSheetNames);
           const rows = window.XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
           const redactedRows = rows.map((row) =>
             row.map((cell) => {
@@ -1524,12 +1551,13 @@
             })
           );
           const outSheet = window.XLSX.utils.aoa_to_sheet(redactedRows);
-          window.XLSX.utils.book_append_sheet(outWb, outSheet, sheetName);
+          window.XLSX.utils.book_append_sheet(outWb, outSheet, safeSheetName);
         }
         renderMappingTable();
         const baseName = uploadedFileName ? uploadedFileName.replace(/\.[^.]+$/, '') : 'deidentified';
         window.XLSX.writeFile(outWb, `${baseName}_去識別化.xlsx`);
-        showToast(`已匯出 Excel（共遮罩 ${totalReplaced} 處）`);
+        const sheetNote = renamedSheets > 0 ? `，含 ${renamedSheets} 個分頁名稱` : '';
+        showToast(`已匯出 Excel（共遮罩 ${totalReplaced} 處${sheetNote}）`);
       });
 
       $('btnDownloadOutput').addEventListener('click', () => {
