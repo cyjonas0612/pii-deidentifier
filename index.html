@@ -195,6 +195,53 @@
       font-variant-numeric: tabular-nums;
     }
 
+    .toggle-section {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .toggle-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .toggle-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 12px;
+      cursor: pointer;
+      user-select: none;
+      transition: border-color 0.15s, background 0.15s, color 0.15s;
+    }
+    .toggle-chip:hover { border-color: var(--primary); color: var(--fg); }
+    .toggle-chip input[type="checkbox"] {
+      margin: 0;
+      width: 13px;
+      height: 13px;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+    .toggle-chip.checked {
+      border-color: var(--primary);
+      background: rgba(37, 99, 235, 0.1);
+      color: var(--fg);
+      font-weight: 500;
+    }
+    .mini-btn {
+      font-size: 11.5px;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
     button, .btn-label {
       font-family: inherit;
       font-size: 12px;
@@ -489,6 +536,17 @@
         <div id="fileStatus" class="file-status hidden" style="margin-top:10px;">
           <span id="fileStatusText"></span>
           <button id="btnDismissFileStatus" type="button" style="padding:2px 7px;">關閉</button>
+        </div>
+        <div class="toggle-section">
+          <div class="row-between">
+            <span class="hint" style="font-weight:600; color:var(--fg);">勾選要遮罩的項目：</span>
+            <div class="row" style="gap:5px;">
+              <button id="btnSelectCommon" type="button" class="mini-btn">常用個資</button>
+              <button id="btnSelectAll" type="button" class="mini-btn">全選</button>
+              <button id="btnSelectNone" type="button" class="mini-btn">全不選</button>
+            </div>
+          </div>
+          <div id="quickToggles" class="toggle-grid"></div>
         </div>
         <div class="summary-bar">
           <span class="hint">偵測結果：</span>
@@ -826,23 +884,47 @@
           partial: (m) => m.slice(0, 6) + '******'
         },
         {
-          id: 'date', label: '日期', name: '完整日期 / 生日',
-          desc: '民國（113年5月2日）或西元（1990/05/02、1990-05-02）',
-          colorClass: 'pii-cat-meta', enabled: true,
+          id: 'birthday', label: '生日', name: '生日 / 出生日期（含關鍵字）',
+          desc: '僅偵測「生日 / 出生日期 / 出生年月日 / DOB」後方的日期',
+          colorClass: 'pii-cat-meta', enabled: true, defaultOn: true,
+          regex: /(?:出生年月日|出生日期|出生日|生日|DOB|Date\s*of\s*Birth)[：:\s]*((?:民國\s?)?\d{2,3}\s?年\s?\d{1,2}\s?月\s?\d{1,2}\s?日|\b(?:19|20)\d{2}[\/\-\.]\d{1,2}[\/\-\.]\d{1,2}\b)/gi,
+          captureGroup: 1,
+          partial: (m) => m.replace(/\d/g, '*')
+        },
+        {
+          id: 'date', label: '一般日期', name: '一般日期（預設關閉）',
+          desc: '所有獨立日期（如 115年12月20日、2026/12/28）；建議需要時再勾選',
+          colorClass: 'pii-cat-meta', enabled: false, defaultOn: false,
           regex: /(?:民國\s?)?\d{2,3}\s?年\s?\d{1,2}\s?月\s?\d{1,2}\s?日|\b(?:19|20)\d{2}[\/\-\.]\d{1,2}[\/\-\.]\d{1,2}\b/g,
           partial: (m) => m.replace(/\d/g, '*')
         },
         {
+          id: 'name_labeled', label: '姓名', name: '姓名（含欄位關鍵字）',
+          desc: '偵測「姓名 / 客戶姓名 / 聯絡人 / 收件人」後方的中文姓名（可搭配自訂詞庫）',
+          colorClass: 'pii-cat-custom', enabled: true, defaultOn: true,
+          regex: /(?:客戶姓名|員工姓名|聯絡窗口|聯絡人|收件人|申請人|負責人|姓名)[：:\s]*([\u4e00-\u9fa5]{2,4})/g,
+          captureGroup: 1,
+          partial: (m) => m.length <= 2 ? m[0] + '*' : m[0] + '○'.repeat(m.length - 2) + m.slice(-1)
+        },
+        {
+          id: 'company_labeled', label: '公司', name: '公司名（含欄位關鍵字）',
+          desc: '偵測「公司名稱 / 客戶公司 / 單位名稱」後方的公司或機構名（可搭配自訂詞庫）',
+          colorClass: 'pii-cat-custom', enabled: true, defaultOn: true,
+          regex: /(?:公司名稱|客戶公司|單位名稱|機構名稱|所屬公司)[：:\s]*([^\s，,。；;、\n（(]{2,25}(?:公司|企業|工作室|銀行|醫院|協會|基金會))/g,
+          captureGroup: 1,
+          partial: (m) => m.slice(0, 2) + '***' + m.slice(-2)
+        },
+        {
           id: 'license_plate', label: '車牌', name: '台灣車牌（預設關閉）',
           desc: '如 ABC-1234、1234-AB（易與型號混淆，建議按需開啟）',
-          colorClass: 'pii-cat-location', enabled: false,
+          colorClass: 'pii-cat-location', enabled: false, defaultOn: false,
           regex: /\b(?:[A-Z]{2,3}-\d{4}|\d{4}-[A-Z]{2})\b/g,
           partial: (m) => m.slice(0, 3) + '****'
         },
         {
           id: 'ip', label: 'IP', name: 'IPv4 位址',
           desc: '如 192.168.1.10',
-          colorClass: 'pii-cat-meta', enabled: true,
+          colorClass: 'pii-cat-meta', enabled: true, defaultOn: true,
           regex: /\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b/g,
           partial: (m) => m.split('.').slice(0, 2).join('.') + '.*.*'
         }
@@ -850,6 +932,7 @@
 
       // ---------- State ----------
       let customTerms = [];
+      let customCategoryEnabled = { '姓名': true, '公司': true, '專案': true, '帳號': true, '自訂': true };
       let valueToToken = new Map();
       let tokenToValue = new Map();
       let categoryCounters = {};
@@ -1036,6 +1119,7 @@
 
         for (const item of customTerms) {
           if (!item.term) continue;
+          if (customCategoryEnabled[item.category] === false) continue;
           const re = new RegExp(escapeRegex(item.term), caseSensitive ? 'g' : 'gi');
           let m;
           while ((m = re.exec(text)) !== null) {
@@ -1211,6 +1295,72 @@
       }
 
       // ---------- Rules & Custom Terms ----------
+      const QUICK_TOGGLE_ITEMS = [
+        { key: 'name', label: '姓名', ruleIds: ['name_labeled'], customCats: ['姓名'] },
+        { key: 'company', label: '公司名', ruleIds: ['company_labeled'], customCats: ['公司'] },
+        { key: 'tw_id', label: '身分證', ruleIds: ['tw_id'] },
+        { key: 'tw_arc', label: '居留證', ruleIds: ['tw_arc'] },
+        { key: 'birthday', label: '生日', ruleIds: ['birthday'] },
+        { key: 'date', label: '一般日期', ruleIds: ['date'] },
+        { key: 'mobile', label: '手機', ruleIds: ['mobile'] },
+        { key: 'phone', label: '市話', ruleIds: ['phone'] },
+        { key: 'email', label: 'Email', ruleIds: ['email'] },
+        { key: 'address', label: '地址', ruleIds: ['address'] },
+        { key: 'credit_card', label: '信用卡', ruleIds: ['credit_card'] },
+        { key: 'bank_account', label: '銀行帳號', ruleIds: ['bank_account'] },
+        { key: 'tax_id', label: '統編', ruleIds: ['tax_id'] },
+        { key: 'passport', label: '護照', ruleIds: ['passport'] },
+        { key: 'license_plate', label: '車牌', ruleIds: ['license_plate'] },
+        { key: 'ip', label: 'IP', ruleIds: ['ip'] },
+        { key: 'custom_other', label: '專案/帳號/自訂', customCats: ['專案', '帳號', '自訂'] }
+      ];
+
+      function isQuickItemChecked(item) {
+        if (item.ruleIds && item.ruleIds.length) {
+          return item.ruleIds.some((id) => RULES.find((r) => r.id === id)?.enabled);
+        }
+        if (item.customCats && item.customCats.length) {
+          return item.customCats.some((cat) => customCategoryEnabled[cat] !== false);
+        }
+        return false;
+      }
+
+      function setQuickItemChecked(item, checked) {
+        if (item.ruleIds) {
+          item.ruleIds.forEach((id) => {
+            const r = RULES.find((rule) => rule.id === id);
+            if (r) r.enabled = checked;
+          });
+        }
+        if (item.customCats) {
+          item.customCats.forEach((cat) => { customCategoryEnabled[cat] = checked; });
+        }
+      }
+
+      function renderQuickToggles() {
+        const container = $('quickToggles');
+        if (!container) return;
+        container.innerHTML = QUICK_TOGGLE_ITEMS.map((item) => {
+          const checked = isQuickItemChecked(item);
+          return `
+            <label class="toggle-chip${checked ? ' checked' : ''}">
+              <input type="checkbox" data-quick-key="${item.key}" ${checked ? 'checked' : ''} />
+              <span>${escapeHtml(item.label)}</span>
+            </label>
+          `;
+        }).join('');
+        container.querySelectorAll('input[data-quick-key]').forEach((cb) => {
+          cb.addEventListener('change', (e) => {
+            const item = QUICK_TOGGLE_ITEMS.find((i) => i.key === e.target.dataset.quickKey);
+            if (!item) return;
+            setQuickItemChecked(item, e.target.checked);
+            e.target.closest('label').classList.toggle('checked', e.target.checked);
+            renderRulesList();
+            runRedaction();
+          });
+        });
+      }
+
       function renderRulesList() {
         const container = $('rulesList');
         container.innerHTML = RULES.map((r) => `
@@ -1228,11 +1378,39 @@
         container.querySelectorAll('input[data-rule-id]').forEach((cb) => {
           cb.addEventListener('change', (e) => {
             const rule = RULES.find((r) => r.id === e.target.dataset.ruleId);
-            if (rule) rule.enabled = e.target.checked;
+            if (rule) {
+              rule.enabled = e.target.checked;
+              if (rule.id === 'name_labeled') customCategoryEnabled['姓名'] = e.target.checked;
+              if (rule.id === 'company_labeled') customCategoryEnabled['公司'] = e.target.checked;
+            }
+            renderQuickToggles();
             runRedaction();
           });
         });
       }
+
+      $('btnSelectAll').addEventListener('click', () => {
+        QUICK_TOGGLE_ITEMS.forEach((item) => setQuickItemChecked(item, true));
+        renderQuickToggles();
+        renderRulesList();
+        runRedaction();
+        showToast('已全選所有遮罩項目');
+      });
+      $('btnSelectNone').addEventListener('click', () => {
+        QUICK_TOGGLE_ITEMS.forEach((item) => setQuickItemChecked(item, false));
+        renderQuickToggles();
+        renderRulesList();
+        runRedaction();
+        showToast('已取消勾選所有遮罩項目');
+      });
+      $('btnSelectCommon').addEventListener('click', () => {
+        RULES.forEach((r) => { r.enabled = r.defaultOn !== false; });
+        customCategoryEnabled = { '姓名': true, '公司': true, '專案': true, '帳號': true, '自訂': true };
+        renderQuickToggles();
+        renderRulesList();
+        runRedaction();
+        showToast('已切換為常用個資（不含一般日期與車牌）');
+      });
 
       function renderCustomTerms() {
         const container = $('customTermsList');
@@ -1714,6 +1892,7 @@
         }, 'image/png');
       });
 
+      renderQuickToggles();
       renderRulesList();
       renderCustomTerms();
       renderMappingTable();
